@@ -1,0 +1,34 @@
+# 数据、权重和外部资源也可能通过软链接提供。
+/data/*
+!/data/README.md
+/code/data
+/code/weights
+/code/ovss/clip/bpe_simple_vocab_16e6.txt.gz
+/code/utils/imagecorruptions/frost
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+*.npy
+*.npz
+*.tar
+*.tar.gz
+*.zip
+
+# 运行输出和本地环境。
+.save/
+save/
+logs/
+artifacts/
+checkpoints/
+*.log
+*.py[cod]
+__pycache__/
+.pytest_cache/
+.venv/
+.env
+.env.*
+.vscode/
+.idea/
+.DS_Store
