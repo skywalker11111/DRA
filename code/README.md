@@ -78,21 +78,6 @@ GPU_ID=0 SAVE_DIR=.save/v21-c15 bash bash/v21/mlmp_new.sh \
   elastic_transform pixelate jpeg_compression
 ```
 
-## Adaptation settings
-
-[The shared launcher](bash/_run_mlmp.sh) scales both area thresholds and the token cap by the input area relative to 224 × 224. [The adaptation module](adapt/mlmp.py) combines cache and coarse predictions when the cache is populated. Otherwise, it uses the coarse prediction alone.
-
-| Parameter | Cityscapes | Other settings |
-| --- | ---: | ---: |
-| Input size | 1120 × 560 | 224 × 224 |
-| Minimum prompt mask area | 625 | 50 |
-| Minimum cache mask area | 4375 | 350 |
-| Token cap per mask | 3200 | 256 |
-| Sampling stride | 3 | 5 |
-| Cache / coarse weights | 0.99 / 0.01 | 0.6 / 0.4 |
-
-The cap applies after sampling. A mask covering the entire 80 × 40 Cityscapes feature grid yields 1,067 tokens at stride 3. The launchers use GRPO for the text residual. VOC21 enables FP32 residuals by default and accepts `TEXT_RESIDUE_FP32=0` or `TEXT_RESIDUE_OBJECTIVE=reliability_ce`.
-
 ## License and acknowledgements
 
 - [MLMP](https://github.com/dosowiechi/MLMP) provides the adaptation baseline and evaluation framework. See the [MIT license](LICENCE).
