@@ -52,7 +52,7 @@ done
 | Setting | Launcher relative to `bash/` | Conditions |
 | --- | --- | --- |
 | VOC20 | [v20/mlmp_new.sh](bash/v20/mlmp_new.sh) | Clean + 15 corruptions |
-| VOC21 | [v21/mlmp_new.sh](bash/v21/mlmp_new.sh) | Clean + 4 corruptions |
+| VOC21 | [v21/mlmp_new.sh](bash/v21/mlmp_new.sh) | Clean + 15 corruptions |
 | Context59 | [p59/mlmp_new.sh](bash/p59/mlmp_new.sh) | Clean + 15 corruptions |
 | Context60 | [p60/mlmp_new.sh](bash/p60/mlmp_new.sh) | Clean + 15 corruptions |
 | Cityscapes | [cityspcapes/mlmp_new.bash](bash/cityspcapes/mlmp_new.bash) | Clean |
@@ -69,10 +69,10 @@ GPU_ID=0 SAVE_DIR=.save/v21-default bash bash/v21/mlmp_new.sh
 
 `GPU_ID` defaults to 0 and `PYTHON_BIN` defaults to `python`. Each launcher forwards extra options to [main.py](main.py). Results, arguments and the command line appear under `.save/<dataset>/<configuration>/` in `results.txt`, `configurations.txt` and `cmd.sh`. Choose a distinct `SAVE_DIR` for runs that should be kept separately.
 
-The four default VOC21 corruptions are Gaussian noise, defocus blur, snow and contrast. To run all 15 corruptions at severity 5 on VOC21 or Cityscapes, append the list below to the corresponding launch command. Add `original` to the list to include clean images.
+VOC20, VOC21, Context59 and Context60 each run 16 conditions by default, including clean images and the 15 corruptions below at severity 5. The `--corruptions_list` option replaces the default list. For example, this command evaluates only the 15 corruptions on Cityscapes. Add `original` to include clean images.
 
 ```bash
-GPU_ID=0 SAVE_DIR=.save/v21-c15 bash bash/v21/mlmp_new.sh \
+GPU_ID=0 SAVE_DIR=.save/cityscapes-c15 bash bash/cityspcapes/mlmp_new.bash \
   --corruptions_list gaussian_noise shot_noise impulse_noise defocus_blur \
   glass_blur motion_blur zoom_blur snow frost fog brightness contrast \
   elastic_transform pixelate jpeg_compression
