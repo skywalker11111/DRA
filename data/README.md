@@ -12,9 +12,12 @@ Run the commands from `DRA/code/` after [installing the dependencies](../code/RE
 
 ## Prepared validation data
 
-**PASCAL-Context (P59 / P60)** — Google Drive link pending.
+| Evaluation setting | Prepared resources |
+| --- | --- |
+| PASCAL-Context (P59 / P60) | Google Drive link pending |
+| Cityscapes | Google Drive link pending |
 
-The prepared version uses `VOC2010/SegmentationClassContext/` and `VOC2010/ImageSets/SegmentationContext/val.txt`. The annotations in the original Stanford `trainval.tar.gz` differ from the masks used for these experiments. The [conversion below](#pascal-context) reproduces the evaluation masks from a separate source.
+The original Stanford PASCAL-Context `trainval.tar.gz` annotations differ from the masks used for these experiments. The [PASCAL-Context converter](#pascal-context) reproduces the evaluation masks from a separate source. For [Cityscapes](#cityscapes), use the prepared labels for an exact match.
 
 ## PASCAL VOC 2012
 
@@ -49,17 +52,9 @@ data/VOC2010/
 
 ## Cityscapes
 
-Sign in to the [Cityscapes download portal](https://www.cityscapes-dataset.com/downloads/) and obtain `leftImg8bit_trainvaltest.zip` and `gtFine_trainvaltest.zip`. Generate training IDs using the [Cityscapes tools](https://github.com/mcordts/cityscapesScripts).
+Sign in to the [Cityscapes download portal](https://www.cityscapes-dataset.com/downloads/) for the validation images in `leftImg8bit_trainvaltest.zip`.
 
-```bash
-mkdir -p data/cityscapes
-unzip leftImg8bit_trainvaltest.zip 'leftImg8bit/val/*' -d data/cityscapes
-unzip gtFine_trainvaltest.zip 'gtFine/val/*' -d data/cityscapes
-python -m pip install cityscapesscripts
-CITYSCAPES_DATASET="$PWD/data/cityscapes" python -m cityscapesscripts.preparation.createTrainIdLabelImgs
-```
-
-Check that matching files exist under the same city name.
+The masks regenerated from the official polygons using `cityscapesscripts` 2.3.0 differed at some pixels from the validation masks used in our experiments. The [prepared data entry](#prepared-validation-data) is reserved for the matching version. Keep the city subdirectories in both paths.
 
 ```text
 data/cityscapes/
