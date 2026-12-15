@@ -1,4 +1,4 @@
-"""Run MLMP test-time adaptation and summarize segmentation metrics for each condition."""
+"""Run DRA test-time adaptation and summarize segmentation metrics for each condition."""
 
 import argparse
 import os
@@ -119,7 +119,7 @@ def argparser():
     parser.add_argument(
         '--method',
         type=str,
-        default='mlmp', choices=['mlmp'],
+        default='dra', choices=['dra', 'mlmp'],
         help='Test-time adaptation method'
     )
     parser.add_argument(
@@ -178,7 +178,7 @@ def argparser():
         '--alpha_cls',
         type=float,
         default=1.0,
-        help='Weight for the classification loss in MLMP'
+        help='Weight for the classification loss in DRA'
         )
 
     # SAM generates candidate masks from bounding boxes.
@@ -380,11 +380,11 @@ def main(args):
                 image_shapes = data['meta']['img_shape']  # Resized image shapes
                 inputs, labels = inputs.to(device, non_blocking=True), labels.to(device, non_blocking=True)
 
-                # Restore the model and optimizer at the start of each batch.
-                adapt_method.reset()
                 if args.adapt:
                     loss_iter_report = adapt_method.adapt(inputs)
                     loss_batch_report.append(loss_iter_report)
+                else:
+                    adapt_method.reset()
 
                 # SAM needs the full images and their patch layouts.
                 with torch.no_grad():
@@ -481,14 +481,7 @@ def main(args):
                     print(f"{'='*60}\n")
 
                     # Reset counters for the next trial.
-                    adapt_method.sam_stats = {
-                        'total_images': 0,
-                        'total_classes_processed': 0,
-                        'total_masks_generated': 0,
-                        'total_masks_kept': 0,
-                        'classes_refined': 0,
-                        'avg_score': [],
-                    }
+                    adapt_method.reset_sam_stats()
 
             # Save the layer weights and their summary statistics.
             if adapt_method.model.weights_track:

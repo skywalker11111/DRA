@@ -1,6 +1,15 @@
 # DRA implementation
 
-DRA uses NACLIP ViT-L/14 for dense features and SAM ViT-B for candidate masks. Reliable regions update a local online Gaussian mixture model. A learned text residual adapts the class prototypes. The implementation retains the `mlmp_new` launcher names and `--method mlmp` identifier from the MLMP codebase.
+DRA uses NACLIP ViT-L/14 for dense features and SAM ViT-B for candidate masks. Reliable regions update a local online Gaussian mixture model. A learned text residual adapts the class prototypes. The existing `mlmp_new` launchers and `--method mlmp` still work. Both `--method dra` and `--method mlmp` select the same implementation.
+
+## Code layout
+
+- [dra.py](adapt/dra.py) coordinates prediction, cache fusion and the order of online updates.
+- [vision.py](adapt/vision.py) encodes prompts, adapts visual LayerNorms and extracts spatial features.
+- [masks.py](adapt/masks.py) scores SAM masks and selects reliable tokens.
+- [cache.py](adapt/cache.py) maintains the online GMM and class co-occurrence statistics.
+- [grpo.py](adapt/grpo.py) computes rewards and updates the text residual.
+- [records.py](adapt/records.py) writes mask decisions and GRPO diagnostics.
 
 ## Installation
 
