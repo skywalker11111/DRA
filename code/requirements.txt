@@ -1,4 +1,4 @@
-# 使用 Python 3.10，提前安装与 CUDA 匹配的 PyTorch 和 torchvision。
+# Use Python 3.10 and install the PyTorch and torchvision builds for your CUDA version first.
 torch==2.1.2
 torchvision==0.16.2
 numpy==1.26.4

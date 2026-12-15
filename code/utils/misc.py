@@ -11,7 +11,7 @@ from datetime import datetime
 
 
 def set_global_seeds(seed_value=42):
-    """设置随机种子以确保各个库的可复现性。"""
+    """Seed Python, NumPy and PyTorch for reproducible evaluation."""
     random.seed(seed_value)
     np.random.seed(seed_value)
     torch.manual_seed(seed_value)
@@ -21,7 +21,7 @@ def set_global_seeds(seed_value=42):
         torch.backends.cudnn.benchmark = False
 
 def get_git_commit_hash():
-    """获取当前的 Git commit hash。"""
+    """Return the current Git commit hash when available."""
     try:
         commit_hash = subprocess.check_output(["git", "rev-parse", "HEAD"], stderr=subprocess.DEVNULL).strip().decode('utf-8')
         return commit_hash
@@ -30,49 +30,43 @@ def get_git_commit_hash():
 
 def save_configuration(args, config_file="configurations.txt", cmd_file="cmd.sh"):
     """
-    保存配置参数、Git commit hash 和当前日期到文件。
-    同时保存运行脚本的命令行。
+    Save the experiment arguments, commit hash and timestamp.
+    Record the invocation in a separate shell script.
     """
-    # 确保保存目录存在
     os.makedirs(args.save_dir, exist_ok=True)
 
-    # 获取 Git commit hash
     commit_hash = get_git_commit_hash()
 
-    # 获取当前日期和时间
     current_date = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-    # 保存配置到文件
+    # Save a readable configuration alongside the metrics.
     config_filepath = os.path.join(args.save_dir, config_file)
-    print("\n配置信息 +++++++++++++++++++++++++")
+    print("\nRun configuration +++++++++++++++++++++++++")
     print("----------------------------------------")
 
     with open(config_filepath, 'w') as config_f:
-        # 保存日期
         config_f.write(f"date: {current_date}\n")
         print(f"       date: {current_date}")
 
-        # 保存 Git commit hash
         config_f.write(f"git_commit_hash: {commit_hash}\n")
         print(f"       git_commit_hash: {commit_hash}")
 
-        # 保存其他配置
         for arg in vars(args):
             value = getattr(args, arg)
             config_f.write(f"{arg}: {value}\n")
             print(f"       {arg}: {value}")
 
-    # 记录实际的入口与参数，保留布尔开关及路径中的空格。
+    # Quote each argument so flags and paths containing spaces survive a rerun.
     cmd_filepath = os.path.join(args.save_dir, cmd_file)
     cmd = shlex.join(["python", "main.py", *sys.argv[1:]])
     with open(cmd_filepath, "w") as cmd_f:
         cmd_f.write(cmd + "\n")
-    print(f"配置和命令已保存!")
+    print("Saved the configuration and command.")
     print("----------------------------------------")
 
 
 def load_prompts_from_yaml(file_path='prompts.yaml'):
-    """从 YAML 文件加载提示模板。"""
+    """Read the ordered prompt templates from YAML."""
     with open(file_path, 'r') as file:
         data = yaml.safe_load(file)
     return data['prompt_templates']
@@ -80,11 +74,11 @@ def load_prompts_from_yaml(file_path='prompts.yaml'):
 
 def print_clip_parameters(model):
     """
-    打印 CLIP 模型中每个模块的总参数和可学习参数 (requires_grad=True)，
-    以及整体摘要。
+    Report the total and trainable parameter counts for each CLIP module
+    and for the model as a whole.
 
     Args:
-        model (torch.nn.Module): PyTorch 模型。
+        model (torch.nn.Module): CLIP model to inspect.
     """
     modules = {
         "model.visual": model.visual,
@@ -93,36 +87,33 @@ def print_clip_parameters(model):
         "model.token_embedding": model.token_embedding
     }
 
-    print("\n模型参数摘要 +++++++++++++++++++++++++")
+    print("\nModel parameters +++++++++++++++++++++++++")
 
     total_params = 0
     learnable_params = 0
 
-    # 打印每个模块的参数
     for name, module in modules.items():
         module_total = sum(p.numel() for p in module.parameters())
         module_learnable = sum(p.numel() for p in module.parameters() if p.requires_grad)
         total_params += module_total
         learnable_params += module_learnable
-        print(f"{name:25}: 总计 = {module_total:,}, 可学习 = {module_learnable:,}")
+        print(f"{name:25}: total = {module_total:,}, trainable = {module_learnable:,}")
 
-    # 打印整体摘要
     print("----------------------------------------")
-    print(f"总参数量      : {total_params:,}")
-    print(f"可学习参数量  : {learnable_params:,}")
+    print(f"Total parameters     : {total_params:,}")
+    print(f"Trainable parameters : {learnable_params:,}")
     print("----------------------------------------")
 
 
 def print_optimizer_parameters(optimizer, model):
     """
-    打印传递给优化器的总参数和可学习参数，
-    按 CLIP 模型的每个模块分组。
+    Count the parameters tracked by the optimizer
+    and group them by CLIP module.
 
     Args:
-        optimizer (torch.optim.Optimizer): 优化器实例。
-        model (torch.nn.Module): PyTorch 模型。
+        optimizer (torch.optim.Optimizer): Optimizer to inspect.
+        model (torch.nn.Module): CLIP model that owns the parameters.
     """
-    # 定义要分析的模块
     modules = {
         "model.visual": model.visual,
         "model.transformer": model.transformer,
@@ -130,35 +121,33 @@ def print_optimizer_parameters(optimizer, model):
         "model.token_embedding": model.token_embedding
     }
 
-    # 收集优化器中的参数
+    # Match parameter objects by identity across optimizer groups.
     optimizer_params = {id(p): p for group in optimizer.param_groups for p in group['params']}
 
-    print("\n优化器参数（按模块）++++++++++++++++++++++")
+    print("\nOptimizer parameters by module ++++++++++++++++++++++")
     total_optimizer_params = 0
 
-    # 统计每个模块的参数
     for name, module in modules.items():
         module_params = sum(
             p.numel() for p in module.parameters() if id(p) in optimizer_params
         )
         total_optimizer_params += module_params
-        print(f"{name:25}: 优化器中的参数 = {module_params:,}")
+        print(f"{name:25}: optimizer parameters = {module_params:,}")
 
-    # 打印总计
     print("---------------------------------------------")
-    print(f"优化器中的总参数量 : {total_optimizer_params:,}")
+    print(f"Total optimizer parameters: {total_optimizer_params:,}")
 
 
 def get_cls_idx(path):
     """
-    从文件中读取类别名称和索引映射。
+    Map each class name variant to its original class index.
 
     Args:
-        path: 类别扩展文件路径
+        path: Class extension file with one class per line.
 
     Returns:
-        class_names: 类别名称列表
-        class_indices: 对应的类别索引列表
+        class_names: Flattened list of class name variants.
+        class_indices: Original class index of each variant.
     """
     with open(path, 'r') as f:
         name_sets = f.readlines()
@@ -175,31 +164,29 @@ def get_cls_idx(path):
 
 def custom_collate(data):
     """
-    自定义的 DataLoader collate 函数，用于处理可变尺寸的数据。
+    Collate variable-size images and their fixed-size patches.
 
     Args:
-        data: DataLoader 返回的数据列表
+        data: Samples from the dataset.
 
     Returns:
-        包含批处理数据的字典
+        A batch containing images, patches, labels and spatial metadata.
     """
-    # 从字典中提取每个键
-    # 由于图像尺寸可能不同，所以不能直接堆叠
+    # Full images and labels can have different sizes, so keep them in lists.
     imgs_list = [item['img'] for item in data]
     gt_list = [item['gt_seg_map'] for item in data]
 
-    # 对于 patches 和 gt_seg_map_patches，在 axis=0 上堆叠
+    # Concatenate fixed-size patches along the batch dimension.
     img_patches_list = [item['patches'] for item in data]
     gt_patches_list = [item['gt_seg_map_patches'] for item in data]
 
-    # 沿新的 batch 轴堆叠 patches 列表
     img_patches_batch = torch.cat(img_patches_list, axis=0)
     gt_patches_batch = torch.cat(gt_patches_list, axis=0)
 
-    # 提取原始图像（用于 SAM）
+    # Keep the original images for SAM.
     original_imgs_list = [item.get('original_img', None) for item in data]
 
-    # 收集元信息
+    # Preserve the layout needed to reconstruct each image.
     meta = {
         'img_path': [item['meta']['img_path'] for item in data],
         'seg_map_path': [item['meta']['seg_map_path'] for item in data],
@@ -210,61 +197,58 @@ def custom_collate(data):
         'patch_grid_shape': [item['meta']['patch_grid_shape'] for item in data],
     }
 
-    # 返回一个字典
     return {
         'img': imgs_list,
         'gt': gt_list,
         'img_patches': img_patches_batch,
         'gt_patches': gt_patches_batch,
-        'original_imgs': original_imgs_list,  # 新增：SAM 需要的原始图像
+        'original_imgs': original_imgs_list,
         'meta': meta
     }
 
 
 def aggregate_pred_patches(pred, patch_grid_shapes, img_shapes, patch_size=(224, 224), patch_stride=112):
     """
-    将每个类别的分数 patches 聚合回原始图像尺寸。
+    Average overlapping class scores to reconstruct the prediction for each image.
 
     Args:
-        pred (torch.Tensor): 预测结果，形状为 (batch_size * num_patches, num_classes, 224, 224)。
-        patch_grid_shapes (list of tuple): 每张图像的网格维度列表 (num_patches_y, num_patches_x)。
-        img_shapes (list of tuple): 每张图像的原始尺寸列表 (height, width)。
-        patch_size (tuple): 每个 patch 的尺寸。
-        patch_stride (int): patch 之间的步长（用于处理重叠区域）。
+        pred (torch.Tensor): Patch scores of shape [N, C, patch_h, patch_w].
+        patch_grid_shapes (list of tuple): Patch rows and columns for each image.
+        img_shapes (list of tuple): Target height and width of each image.
+        patch_size (tuple): Spatial dimensions of each patch.
+        patch_stride (int): Pixel offset between neighboring patches.
 
     Returns:
-        list of torch.Tensor: 重建后的预测列表，每个形状为 (num_classes, img_height, img_width)。
+        list of torch.Tensor: One score tensor of shape [C, H, W] per image.
     """
     batch_size = len(patch_grid_shapes)
-    num_classes = pred.shape[1]  # 分割任务中的类别数
+    num_classes = pred.shape[1]
     reconstructed_preds = []
 
-    patch_idx = 0  # 跟踪批次中的全局 patch 索引
+    patch_idx = 0  # Index into the concatenated patches for the entire batch
 
     for b in range(batch_size):
         num_patches_y, num_patches_x = patch_grid_shapes[b]
         img_height, img_width = img_shapes[b]
 
-        # 初始化重建的每类分数图像和重叠计数张量
+        # Accumulate class scores and count how often each pixel is covered.
         reconstructed_pred = torch.zeros((num_classes, img_height, img_width), device=pred.device)
         overlap_count = torch.zeros((1, img_height, img_width), device=pred.device)
 
-        # 根据位置放置 patches
         for i in range(num_patches_y):
             for j in range(num_patches_x):
-                # 计算 patch 放置坐标
                 start_y = i * patch_stride
                 start_x = j * patch_stride
                 end_y = start_y + patch_size[0]
                 end_x = start_x + patch_size[1]
 
-                # 将 patch 的每类分数添加到重建图像中
+                # Add overlapping predictions before averaging.
                 reconstructed_pred[:, start_y:end_y, start_x:end_x] += pred[patch_idx]
                 overlap_count[:, start_y:end_y, start_x:end_x] += 1
                 patch_idx += 1
 
-        # 对每个类别的重叠区域取平均
+        # Divide each pixel by its overlap count.
         reconstructed_pred /= overlap_count
         reconstructed_preds.append(reconstructed_pred)
 
-    return reconstructed_preds  # 返回每张图像的每类分数张量列表
+    return reconstructed_preds

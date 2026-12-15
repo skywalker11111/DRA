@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 在 CityscapesDataset 验证集上运行 MLMP，保留该数据集的默认测试条件。
+# Evaluate MLMP on the Cityscapes validation set.
 set -euo pipefail
 GPU_ID="${GPU_ID:-0}"
 DATASET=CityscapesDataset

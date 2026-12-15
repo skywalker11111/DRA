@@ -1,4 +1,4 @@
-"""运行 MLMP 测试时适应，按数据集扰动条件汇总分割指标。"""
+"""Run MLMP test-time adaptation and summarize segmentation metrics for each condition."""
 
 import argparse
 import os
@@ -20,7 +20,7 @@ def argparser():
         description="Test-Time Adaptation of Vision-Language Models for Open-Vocabulary Semantic Segmentation"
     )
 
-    # 输入与输出路径
+    # Input and output locations
     parser.add_argument(
         '--save_dir',
         type=str,
@@ -40,7 +40,7 @@ def argparser():
         help='Path to the YAML file containing prompt templates'
     )
 
-    # 数据集与图像分块
+    # Dataset and image tiling
     parser.add_argument(
         '--dataset',
         type=str,
@@ -87,10 +87,10 @@ def argparser():
         nargs='+',
         type=str,
         default=None,
-        help='List of corruptions to apply for robustness (e.g., gaussian, motion_blur)'
+        help='List of corruptions to apply for robustness (e.g., gaussian_noise, motion_blur)'
     )
 
-    # 视觉骨干网络和类别扩展
+    # Vision backbone and class name extensions
     parser.add_argument(
         '--ovss_type',
         type=str,
@@ -110,7 +110,7 @@ def argparser():
         help='Enable dataset-specific class extensions if available'
     )
 
-    # 测试时适应参数
+    # Test-time adaptation
     parser.add_argument(
         '--adapt',
         action='store_true',
@@ -120,7 +120,7 @@ def argparser():
         '--method',
         type=str,
         default='mlmp', choices=['mlmp'],
-        help='测试时适应方法'
+        help='Test-time adaptation method'
     )
     parser.add_argument(
         '--batch_size', '--batch-size',
@@ -148,7 +148,7 @@ def argparser():
         help='Number of experimental repetitions'
     )
 
-    # 随机种子与运行记录
+    # Random seed and reporting
     parser.add_argument(
         '--seed',
         type=int,
@@ -165,13 +165,8 @@ def argparser():
         action='store_true',
         help='Calculate the runtime of adaptation and evaluation'
     )
-    parser.add_argument(
-        '--debug',
-        action='store_true',
-        help='Enable debug mode'
-    )
 
-    # 多层视觉特征、SAM 掩码细化和局部缓存参数。
+    # Visual features and classification loss
     parser.add_argument(
         '--vision_outputs',
         nargs='+',
@@ -180,25 +175,18 @@ def argparser():
         help='Indices of vision layers to extract outputs from'
     )
     parser.add_argument(
-        '--prompt_integration',
-         type=str, default='loss',
-         help='If we have different prompt templates, how to integrate them (loss-level or text-level). MLMP uses loss-level integration by default.'
-         )
-    parser.add_argument(
         '--alpha_cls',
         type=float,
         default=1.0,
         help='Weight for the classification loss in MLMP'
         )
 
-    # 各入口均使用本地 SAM 生成候选掩码。
+    # SAM generates candidate masks from bounding boxes.
     parser.add_argument('--sam_backend', choices=['sam'], default='sam')
-    parser.add_argument('--sam_preserve_rng', action='store_true',
-                        help='隔离掩码模型初始化时的随机数消耗。')
     parser.add_argument(
         '--use_sam_refinement',
         action='store_true',
-        help='Enable SAM-based mask refinement in evaluation (NTTT style)'
+        help='Enable SAM-based mask refinement in evaluation'
     )
     parser.add_argument(
         '--sam_checkpoint',
@@ -210,11 +198,11 @@ def argparser():
         '--sam_model_type',
         type=str,
         default='vit_b',
-        choices=['vit_b', 'vit_l', 'vit_h'],
+        choices=['vit_b'],
         help='SAM model type'
     )
 
-    # 掩码评分权重
+    # Mask scoring weights
     parser.add_argument(
         '--semantic_weight',
         type=float,
@@ -239,26 +227,12 @@ def argparser():
         help='Enable CLIP-based Semantic Consistency calculation'
     )
 
-    # 提示生成与掩码筛选
-    parser.add_argument(
-        '--prompt_type',
-        type=str,
-        default='box',
-        choices=['box', 'point'],
-        help='Strategy to generate SAM prompts: "box" (connected component bounding box) or "point" (high response point sampling)'
-    )
-    parser.add_argument(
-        '--post_process',
-        type=str,
-        default='nms',
-        choices=['nms', 'topk', 'none'],
-        help='Post-processing strategy: "nms" (Batched NMS), "topk" (NTTT original score-based), or "none"'
-    )
+    # Box prompts and mask selection
     parser.add_argument(
         '--topk_num',
         type=int,
         default=1,
-        help='Number of masks to keep per class if using topk post-processing'
+        help='Keep at most ten times this many masks per class after NMS.'
     )
     parser.add_argument(
         '--nms_iou_thresh',
@@ -282,134 +256,28 @@ def argparser():
         '--min_mask_area',
         type=int,
         default=100,
-        help='【Prompt 生成】Minimum area for valid mask/contour in SAM prompt generation'
-    )
-    parser.add_argument(
-        '--num_sample_points',
-        type=int,
-        default=10,
-        help='Number of points to sample when using point prompt strategy'
+        help='Minimum contour area in pixels for a SAM box prompt'
     )
 
-    # 软合并与缓存开关
+    # Mask merging
     parser.add_argument(
         '--use_soft_merging',
         action='store_true',
         help='Enable Soft Merging (IoS-based decay) in mask post-processing'
     )
 
-    # 掩码级全局缓存
-    parser.add_argument(
-        '--use_global_cache',
-        action='store_true',
-        help='Enable Global Cache (Mask-level) during evaluation'
-    )
-    parser.add_argument(
-        '--global_cache_capacity',
-        type=int,
-        default=20,
-        help='Maximum number of mask-level prototypes per class in Global Cache'
-    )
-    parser.add_argument(
-        '--global_cache_beta',
-        type=float,
-        default=5.0,
-        help='Beta parameter for affinity computation in Global Cache'
-    )
-
-    # 像素级局部缓存
+    # Local Gaussian mixture model
     parser.add_argument(
         '--use_local_cache',
         action='store_true',
         help='Enable Local Cache (Pixel-level) during evaluation'
     )
-    parser.add_argument(
-        '--local_cache_capacity',
-        type=int,
-        default=100,
-        help='Maximum number of pixel-level prototypes per class in Local Cache'
-    )
-    parser.add_argument(
-        '--local_cache_beta',
-        type=float,
-        default=10.0,
-        help='Beta parameter for affinity computation in Local Cache'
-    )
-
-    # 融合温度
-    parser.add_argument(
-        '--temperature',
-        type=float,
-        default=15.0,
-        help='Temperature for dynamic weight computation in cache fusion'
-    )
-
-    # 缓存样本选择
-    parser.add_argument(
-        '--use_herding',
-        action='store_true',
-        help='Enable Herding algorithm for intelligent cache sample selection'
-    )
-    parser.add_argument(
-        '--herding_overshoot_factor',
-        type=float,
-        default=1.0,
-        help='Overshoot factor in Herding algorithm'
-    )
-    parser.add_argument(
-        '--use_mode_in_herding',
-        action='store_true',
-        help='Use mode instead of mean for prototype selection in Herding'
-    )
-
-    # 缓存作用范围
-    parser.add_argument(
-        '--use_cache_for_prompt',
-        action='store_true',
-        dest='use_cache_for_prompt',
-        help='Use cache fusion for generating SAM prompts'
-    )
-    parser.add_argument(
-        '--no_cache_for_prompt',
-        action='store_false',
-        dest='use_cache_for_prompt',
-        help='Disable cache fusion for generating SAM prompts'
-    )
-    parser.set_defaults(use_cache_for_prompt=True)
-
-    parser.add_argument(
-        '--use_cache_for_final',
-        action='store_true',
-        dest='use_cache_for_final',
-        help='Use cache fusion for final logits'
-    )
-    parser.add_argument(
-        '--no_cache_for_final',
-        action='store_false',
-        dest='use_cache_for_final',
-        help='Disable cache fusion for final logits'
-    )
-    parser.set_defaults(use_cache_for_final=True)
-
-    # 局部缓存的写入阈值
-    parser.add_argument(
-        '--area_threshold_type',
-        type=str,
-        default='ratio',
-        choices=['pixel', 'ratio'],
-        help='Choose thresholding method: "pixel" (absolute area) or "ratio" (relative to image size).'
-    )
+    # Thresholds for updating the local cache
     parser.add_argument(
         '--cache_min_mask_area',
         type=int,
         default=100,
-        help='【Cache 更新 - pixel 模式】Minimum pixel area for cache update when area_threshold_type="pixel"'
-    )
-    parser.add_argument(
-        '--cache_min_mask_ratio',
-        type=float,
-        default=0.001,
-        help='【Cache 更新 - ratio 模式】Relative mask area threshold (e.g., 0.001 for 0.1%% of image).'
+        help='Minimum mask area in pixels for a cache update'
     )
     parser.add_argument(
         '--cache_score_thresh',
@@ -433,41 +301,16 @@ def argparser():
         '--freetta_max_tokens_per_mask',
         type=int,
         default=256,
-        help='局部 GMM 按熵排序并按步长采样后，单个掩码可用于更新的最大 token 数。'
+        help='Maximum number of tokens per mask after entropy sorting and strided sampling.'
     )
-    # 统计日志
+    # Mask and GRPO statistics
     parser.add_argument('--log_statistics', action='store_true')
     parser.add_argument('--log_filename', type=str, default='mask_stats.csv')
     parser.add_argument('--grpo_debug_log', type=str, default='grpo_stats.csv')
-    # 文本残差更新可选原 GRPO 或区域可靠性加权交叉熵，默认保持原实验设置。
-    parser.add_argument('--text_residue_objective', choices=['grpo', 'reliability_ce'], default='grpo')
     parser.add_argument('--text_residue_fp32', action='store_true',
-                        help='显式使用 FP32 文本残差；可用于与默认 FP32 的可靠性 CE 对齐数值精度。')
-    parser.add_argument('--reliability_ce_kl_coef', type=float, default=0.0,
-                        help='可靠性交叉熵的可选 KL 系数；默认 0 表示纯加权交叉熵。')
-    parser.add_argument('--grpo_lr', type=float, default=1e-4)
-    parser.add_argument('--grpo_num_epochs', type=int, default=3)
-    parser.add_argument('--grpo_clip_ratio', type=float, default=0.2)
-    parser.add_argument('--grpo_kl_coef', type=float, default=0.01)
-    parser.add_argument('--grpo_reward_quality_weight', type=float, default=0.7)
-    parser.add_argument('--grpo_reward_co_weight', type=float, default=0.2)
-    parser.add_argument('--grpo_reward_entropy_weight', type=float, default=0.1)
-    parser.add_argument('--grpo_min_reward_std', type=float, default=1e-4)
+                        help='Use FP32 text residuals for VOC21.')
 
-    # 协方差消融只影响局部 GMM，原共享对角模式继续作为默认设计。
-    parser.add_argument('--gmm_covariance_type', default='shared_diag',
-                        choices=['shared_diag', 'identity', 'shared_full', 'class_specific_full', 'low_rank'])
-    parser.add_argument('--gmm_cov_rank', type=int, default=16,
-                        help='低秩因子的列数，必须小于 CLIP 特征维数。')
-    parser.add_argument('--gmm_cov_reg', type=float, default=1e-4,
-                        help='新增完整矩阵的对角正则和低秩模式的正对角下界。')
-    # 原方法的初始化敏感性实验；不传参数时继续使用 N_k0=1、Sigma0=I。
-    parser.add_argument('--gmm_init_count', type=float, default=1.0,
-                        help='shared_diag 每类初始有效计数，总有效计数同步设为类别数乘此值。')
-    parser.add_argument('--gmm_init_cov_scale', type=float, default=1.0,
-                        help='shared_diag 初始协方差 Sigma0=sI 中的正尺度 s。')
-
-    # 中间结果输出间隔
+    # Progress reporting
     parser.add_argument(
         '--output_interval',
         type=int,
@@ -493,13 +336,13 @@ def main(args):
     adapt_time_all_corr = []
     eval_time_all_corr = []
 
-    for c_idx, corruption in enumerate(args.corruptions_list):#逐个corruption
+    for c_idx, corruption in enumerate(args.corruptions_list):
         data_loader, org_classes = segmentation_datasets.prepare_data(args.dataset, args.data_dir, args.init_resize,
                                                                   args.patch_size, args.patch_stride, corruption=corruption,
                                                                   batch_size=args.batch_size, num_workers=args.workers)
 
-        # 类别扩展用于文本编码，计算指标前合并回原类别。
-        if args.class_extensions and data_loader.dataset.class_extensions is not None:#是否使用类扩展
+        # Encode class name variants separately and merge them before computing metrics.
+        if args.class_extensions and data_loader.dataset.class_extensions is not None:
             ext_classes = data_loader.dataset.class_extensions
             args.classes = ext_classes
             print(f"\n+++ Using class extensions")
@@ -521,29 +364,29 @@ def main(args):
         miou_seeds = []
         dice_seeds = []
         acc_seeds = []
-        loss_seed_report = []#每个 trial 的“平均每步 loss 曲线”
+        loss_seed_report = []  # Mean loss per step for each trial
 
-        for t in range(args.trials):#逐个trial（不同种子）
-            results = []#存结果
-            loss_batch_report = []#存每个 batch 的 loss 曲线（shape 大致 [num_batches, steps]）
+        for t in range(args.trials):
+            results = []
+            loss_batch_report = []  # One loss curve per batch
             for batch_idx, data in tqdm(enumerate(data_loader), total=len(data_loader)):
 
-                inputs = data['img_patches'] #patch输入
-                labels = data['gt_patches']  #patch GT
-                original_gts = data['gt'] #原图GT
-                original_imgs = data['original_imgs'] #原图输入
+                inputs = data['img_patches']
+                labels = data['gt_patches']  # Patch labels
+                original_gts = data['gt']  # Full-image labels
+                original_imgs = data['original_imgs']  # Images for SAM
 
-                patch_grid_shape = data['meta']['patch_grid_shape'] #每张原图被切成 (gh, gw) 的 patch 网格
-                image_shapes = data['meta']['img_shape'] #resize后的尺寸
+                patch_grid_shape = data['meta']['patch_grid_shape']  # Patch grid for each image
+                image_shapes = data['meta']['img_shape']  # Resized image shapes
                 inputs, labels = inputs.to(device, non_blocking=True), labels.to(device, non_blocking=True)
 
-                # 每个批次开始时恢复原始模型和优化器状态。
+                # Restore the model and optimizer at the start of each batch.
                 adapt_method.reset()
                 if args.adapt:
                     loss_iter_report = adapt_method.adapt(inputs)
                     loss_batch_report.append(loss_iter_report)
 
-                # 启用 SAM 时同时传入原图与切块元信息。
+                # SAM needs the full images and their patch layouts.
                 with torch.no_grad():
                     if adapt_method.use_sam_refinement:
                         reconstructed_preds = adapt_method.evaluate(
@@ -554,7 +397,7 @@ def main(args):
                     else:
                         patch_preds = adapt_method.evaluate(inputs)
                         if args.init_resize:
-                            # 从 meta 中获取所需参数
+                            # Recover the image layout from the batch metadata.
                             patch_grid_shape = data['meta']['patch_grid_shape']
                             image_shapes = data['meta']['img_shape']
                             reconstructed_preds = aggregate_pred_patches(
@@ -564,7 +407,7 @@ def main(args):
                         else:
                             reconstructed_preds = patch_preds
 
-                for idx, (pd, gt) in enumerate(zip(reconstructed_preds, original_gts)):#计算指标逐张图累计
+                for idx, (pd, gt) in enumerate(zip(reconstructed_preds, original_gts)):
                     pd = pd.softmax(dim=0)
 
                     if args.class_extensions and data_loader.dataset.class_extensions is not None:
@@ -580,10 +423,9 @@ def main(args):
                     gt = gt[0]
                     results.append(intersect_and_union(pd, gt, num_org_classes, ignore_index))
 
-                # 定期输出中间结果
+                # Report cumulative metrics at the requested interval.
                 if hasattr(args, 'output_interval') and args.output_interval > 0:
                     if (batch_idx + 1) % args.output_interval == 0 and len(results) > 0:
-                        # 计算当前累积的指标
                         current_metrics = process_metrics(results, org_classes)
                         num_images = len(results)
                         total_batches = len(data_loader)
@@ -594,7 +436,7 @@ def main(args):
                               f"mDice: {current_metrics['mDice']:.4f}, "
                               f"mAcc: {current_metrics['mAcc']:.4f}")
 
-                # 每100张图片打印一次 SAM 统计
+                # Report SAM statistics every 100 batches.
                 if hasattr(args, 'use_sam_refinement') and args.use_sam_refinement:
                     if hasattr(adapt_method, 'sam_stats') and adapt_method.sam_stats:
                         if (batch_idx + 1) % 100 == 0:
@@ -609,7 +451,7 @@ def main(args):
 
             loss_batch_report = np.array(loss_batch_report) if loss_batch_report else np.array([[0]])
 
-            # 汇总每步适应损失。
+            # Average the adaptation loss at each step.
             avg_loss_per_iter = np.mean(loss_batch_report, axis=0)  # Shape: [10] (for 10 iterations)
             loss_seed_report.append(avg_loss_per_iter)
 
@@ -619,7 +461,7 @@ def main(args):
             acc_seeds.append(metrics['mAcc'])
             print(f"Results for corruption: {corruption}, trial: {t}, mIoU:  {metrics['mIoU']}, mDice:  {metrics['mDice']}, mAcc: {metrics['mAcc']}")
 
-            # 在每个 trial 结束时打印完整的 SAM 统计
+            # Summarize SAM masks for this trial.
             if hasattr(args, 'use_sam_refinement') and args.use_sam_refinement:
                 if hasattr(adapt_method, 'sam_stats') and adapt_method.sam_stats:
                     stats = adapt_method.sam_stats
@@ -638,7 +480,7 @@ def main(args):
                         print(f"  - Mask keep rate: {keep_rate:.1f}%")
                     print(f"{'='*60}\n")
 
-                    # 重置统计
+                    # Reset counters for the next trial.
                     adapt_method.sam_stats = {
                         'total_images': 0,
                         'total_classes_processed': 0,
@@ -648,7 +490,7 @@ def main(args):
                         'avg_score': [],
                     }
 
-            # 保留各层权重及其均值和标准差。
+            # Save the layer weights and their summary statistics.
             if adapt_method.model.weights_track:
                 weights_path = os.path.join(args.save_dir, "weights")
                 weights = adapt_method.model.weights_track
@@ -681,9 +523,9 @@ def main(args):
 
         all_results[corruption] = c_results_print
 
-        # 对同一扰动条件的多次运行取平均。
+        # Average over trials of the same corruption.
         loss_seed_report = np.array(loss_seed_report)
-        avg_loss_over_seeds = np.mean(loss_seed_report, axis=0)  # 每个适应步骤对应一个均值
+        avg_loss_over_seeds = np.mean(loss_seed_report, axis=0)  # One mean per adaptation step
 
         if args.plot_loss and args.adapt:
 
@@ -697,7 +539,7 @@ def main(args):
             plt.savefig(save_path)
             plt.close()
 
-        # 统计运行时间时排除前二十次预热。
+        # Exclude the first 20 timing samples as warm-up.
         if args.runtime_calculation:
             if args.adapt:
                 mean_adapt_time = np.mean(adapt_method.adapt_times[20:]) if len(adapt_method.adapt_times) > 20 else 0

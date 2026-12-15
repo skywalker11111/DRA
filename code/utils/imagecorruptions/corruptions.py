@@ -329,7 +329,7 @@ def frost(x, severity=1):
          (0.6, 0.75)][severity - 1]
 
     idx = np.random.randint(5)
-    # 按模块位置查找随代码提供的纹理，保留原来的采样范围。
+    # Resolve frost textures relative to this module.
     textures = ('frost1.png', 'frost2.png', 'frost3.png', 'frost4.jpg', 'frost5.jpg', 'frost6.jpg')
     filename = os.path.join(os.path.dirname(__file__), 'frost', textures[idx])
     frost = cv2.imread(filename)

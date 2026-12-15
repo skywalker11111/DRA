@@ -1,4 +1,4 @@
-# 数据、权重和外部资源也可能通过软链接提供。
+# Local datasets, checkpoints and external assets may be symlinks.
 /data/*
 !/data/README.md
 /code/data
@@ -16,7 +16,7 @@
 *.tar.gz
 *.zip
 
-# 运行输出和本地环境。
+# Run outputs and local development files.
 .save/
 save/
 logs/

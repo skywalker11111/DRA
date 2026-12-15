@@ -137,7 +137,6 @@ class COCOStuffDataset(BaseSegDataset):
 
     class_extensions, extentions_to_real_class_idx = get_cls_idx("utils/class_extensions/coco_stuff.txt")
 
-
     def __init__(self,
                  img_suffix='.jpg',
                  seg_map_suffix='_labelTrainIds.png',
@@ -176,7 +175,7 @@ class PascalVOC21Dataset(BaseSegDataset):
             img_suffix=img_suffix,
             seg_map_suffix=seg_map_suffix,
             ann_file=ann_file,
-            reduce_zero_label=False,  # <--- [修复] VOC21 包含背景类(0)，不能忽略，必须为 False
+            reduce_zero_label=False,  # VOC21 counts label 0 as background.
             **kwargs)
         assert fileio.exists(self.data_prefix['img_path'],
                              self.backend_args) and osp.isfile(self.ann_file)
@@ -218,7 +217,6 @@ class COCOObjectDataset(BaseSegDataset):
 
     class_extensions, extentions_to_real_class_idx = get_cls_idx("utils/class_extensions/coco_object.txt")
 
-
     def __init__(self, **kwargs):
         super(COCOObjectDataset, self).__init__(img_suffix='.jpg', seg_map_suffix='_instanceTrainIds.png', **kwargs)
 
@@ -253,7 +251,7 @@ class PascalVOC20Dataset(BaseSegDataset):
             img_suffix=img_suffix,
             seg_map_suffix=seg_map_suffix,
             ann_file=ann_file,
-            reduce_zero_label=True,  # === [核心修改] 将 0（背景）映射到 255（忽略索引） ===
+            reduce_zero_label=True,  # Map background to the ignore index (255).
             **kwargs)
         assert fileio.exists(self.data_prefix['img_path'],
                              self.backend_args) and osp.isfile(self.ann_file)
@@ -348,7 +346,6 @@ class PascalContext59Dataset(BaseSegDataset):
             **kwargs)
 
 
-
 CLIP_MEAN = [122.7709, 116.7460, 104.0937]
 CLIP_STD  = [68.5005, 66.6322, 70.3232]
 
@@ -368,14 +365,13 @@ patch_size = (224, 224) # the size of the patch that will be extracted from the 
 patch_stride = 112 # the stride of the patch extraction
 
 
-
 mm_cocostuff_cfg =  {
     'type': 'COCOStuffDataset',
     'data_root': data_dir,
     'data_prefix': {'img_path': 'images/val2017', 'seg_map_path': 'annotations/val2017'},
     'pipeline': [{'type': 'LoadImageFromFile'},
                 {'type': 'LoadAnnotations'},
-                {'type': 'SaveOriginalImage'},  # 添加：在 ResizeAndPatchify 之前保存原始图像
+                {'type': 'SaveOriginalImage'},  # Keep the full image for SAM before resizing.
                 {'type': 'ResizeAndPatchify', 'resize': resize, 'patch_size': patch_size, 'patch_stride': patch_stride},
                 {'type': 'ToTensorAndNormalize', 'mean': CLIP_MEAN, 'std': CLIP_STD},
                 ]
@@ -387,7 +383,7 @@ mm_cocoobject_cfg =  {
     'data_prefix': {'img_path': 'images/val2017', 'seg_map_path': 'annotations/val2017'},
     'pipeline': [{'type': 'LoadImageFromFile'},
                 {'type': 'LoadAnnotations'},
-                {'type': 'SaveOriginalImage'},  # 添加
+                {'type': 'SaveOriginalImage'},
                 {'type': 'ResizeAndPatchify', 'resize': resize, 'patch_size': patch_size, 'patch_stride': patch_stride},
                 {'type': 'ToTensorAndNormalize', 'mean': CLIP_MEAN, 'std': CLIP_STD},
                 ]
@@ -399,7 +395,7 @@ mm_cityscapes_cfg =  {
     'data_prefix': {'img_path': 'leftImg8bit/val', 'seg_map_path': 'gtFine/val'},
     'pipeline': [{'type': 'LoadImageFromFile'},
                 {'type': 'LoadAnnotations'},
-                {'type': 'SaveOriginalImage'},  # 添加
+                {'type': 'SaveOriginalImage'},
                 {'type': 'ResizeAndPatchify', 'resize': resize, 'patch_size': patch_size, 'patch_stride': patch_stride},
                 {'type': 'ToTensorAndNormalize', 'mean': CLIP_MEAN, 'std': CLIP_STD},
                 ]
@@ -412,7 +408,7 @@ mm_pascalvoc20_cfg = {
     'ann_file': 'ImageSets/Segmentation/val.txt',
     'pipeline': [{'type': 'LoadImageFromFile'},
                 {'type': 'LoadAnnotations'},
-                {'type': 'SaveOriginalImage'},  # 添加
+                {'type': 'SaveOriginalImage'},
                 {'type': 'ResizeAndPatchify', 'resize': resize, 'patch_size': patch_size, 'patch_stride': patch_stride},
                 {'type': 'ToTensorAndNormalize', 'mean': CLIP_MEAN, 'std': CLIP_STD},
                 ]
@@ -425,7 +421,7 @@ mm_pascalvoc21_cfg = {
     'ann_file': 'ImageSets/Segmentation/val.txt',
     'pipeline': [{'type': 'LoadImageFromFile'},
                 {'type': 'LoadAnnotations'},
-                {'type': 'SaveOriginalImage'},  # 添加
+                {'type': 'SaveOriginalImage'},
                 {'type': 'ResizeAndPatchify', 'resize': resize, 'patch_size': patch_size, 'patch_stride': patch_stride},
                 {'type': 'ToTensorAndNormalize', 'mean': CLIP_MEAN, 'std': CLIP_STD},
                 ]
@@ -438,7 +434,7 @@ mm_pascalcontect59_cfg = {
     'data_prefix': {'img_path': 'JPEGImages', 'seg_map_path': 'SegmentationClassContext'},
     'ann_file': 'ImageSets/SegmentationContext/val.txt',
     'pipeline': [{'type': 'LoadImageFromFile'},
-                {'type': 'LoadAnnotations', 'reduce_zero_label': True},  # 显式设置为 True（无背景类）
+                {'type': 'LoadAnnotations', 'reduce_zero_label': True},  # Context59 excludes background.
                 {'type': 'SaveOriginalImage'},
                 {'type': 'ResizeAndPatchify', 'resize': resize, 'patch_size': patch_size, 'patch_stride': patch_stride},
                 {'type': 'ToTensorAndNormalize', 'mean': CLIP_MEAN, 'std': CLIP_STD},
@@ -452,7 +448,7 @@ mm_pascalcontect60_cfg = {
     'data_prefix': {'img_path': 'JPEGImages', 'seg_map_path': 'SegmentationClassContext'},
     'ann_file': 'ImageSets/SegmentationContext/val.txt',
     'pipeline': [{'type': 'LoadImageFromFile'},
-                {'type': 'LoadAnnotations', 'reduce_zero_label': False},  # [核心修改] 显式设置为 False（有背景类）
+                {'type': 'LoadAnnotations', 'reduce_zero_label': False},  # Context60 includes background.
                 {'type': 'SaveOriginalImage'},
                 {'type': 'ResizeAndPatchify', 'resize': resize, 'patch_size': patch_size, 'patch_stride': patch_stride},
                 {'type': 'ToTensorAndNormalize', 'mean': CLIP_MEAN, 'std': CLIP_STD},
@@ -461,18 +457,6 @@ mm_pascalcontect60_cfg = {
 
 
 def prepare_data(dataset, data_dir, init_resize, patch_size, patch_stride, corruption="original", batch_size=128, num_workers=1, shuffle=True):
-
-    # # print everything
-    # print("\n+++++++ Data Preparation +++++++")
-    # print(f"Dataset:           {dataset}")
-    # print(f"Data directory:    {data_dir}")
-    # print(f"Initial resize:    {init_resize}")
-    # print(f"Patch size:        {patch_size}")
-    # print(f"Patch stride:      {patch_stride}")
-    # print(f"Corruption:        {corruption}")
-    # print(f"Batch size:        {batch_size}")
-    # print(f"Number of workers: {num_workers}")
-    # print("----------------------------------------")
 
 
     if init_resize is None:
@@ -499,9 +483,7 @@ def prepare_data(dataset, data_dir, init_resize, patch_size, patch_stride, corru
 
     mm_config['data_root'] = data_dir
 
-    # 根据新的 pipeline 结构更新索引
-    # 新结构: [LoadImageFromFile, LoadAnnotations, SaveOriginalImage, ResizeAndPatchify, ToTensorAndNormalize]
-    # 索引:    0                    1                  2                  3                 4
+    # ResizeAndPatchify follows image loading, annotation loading and the SAM image copy.
     resize_patchify_index = 3
     mm_config['pipeline'][resize_patchify_index]['resize'] = init_resize
     mm_config['pipeline'][resize_patchify_index]['patch_size'] = patch_size

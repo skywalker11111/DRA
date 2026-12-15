@@ -1,8 +1,8 @@
-# 任务说明：
-# - 使用内容：七个分割数据集共用 NACLIP ViT-L/14、MLMP、SAM 和局部在线 GMM。
-# - 实验用途：对各类别名称套用七种提示模板，生成测试时适应所需的文本特征。
-# - 对比/消融项：各入口固定模板，按启动脚本设定评估原图或不同扰动下的分割表现。
-# - 关键变化：保留原仓库的全部提示词和顺序，未更改模板内容。
+# Prompt templates for the seven open-vocabulary segmentation settings
+# Each run uses NACLIP ViT-L/14, SAM ViT-B and the local online GMM.
+# Apply all seven templates to each class name to encode text for test-time adaptation.
+# Keep the templates fixed when comparing clean images with corrupted images.
+# The wording and order match the original MLMP prompts.
 prompt_templates:
   - "itap of a {}"
   - "a bad photo of the {}."

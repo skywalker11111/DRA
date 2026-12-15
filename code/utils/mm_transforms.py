@@ -18,9 +18,9 @@ from utils.imagecorruptions import get_corruption_names
 @TRANSFORMS.register_module()
 class SaveOriginalImage(BaseTransform):
     """
-    保存原始图像以供 SAM 后续使用。
-    应在 LoadImageFromFile 之后、任何图像处理之前调用。
-    如果图像有 3 个通道，则将 BGR 转换为 RGB。
+    Save the full image for SAM after any requested corruption.
+    Run this transform before resizing or extracting patches.
+    Convert three-channel images from BGR to RGB.
     """
     def __init__(self, key='img'):
         super().__init__()
@@ -29,9 +29,8 @@ class SaveOriginalImage(BaseTransform):
     def transform(self, results: dict) -> dict:
         if self.key in results:
             img = results[self.key]
-            # 确保是连续内存的副本
+            # Keep the array contiguous after reversing the channel order.
             if img.ndim == 3:
-                # BGR 转 RGB
                 img = np.ascontiguousarray(img[:, :, ::-1])
             else:
                 img = np.ascontiguousarray(img)
@@ -42,8 +41,8 @@ class SaveOriginalImage(BaseTransform):
 @TRANSFORMS.register_module()
 class CorruptTransform(BaseTransform):
     """
-    对图像应用腐蚀/噪声变换。
-    用于鲁棒性测试。
+    Apply one image corruption for robustness evaluation.
+    Segmentation labels remain unchanged.
     """
     def __init__(self, corruption_name: str, corruption_severity: int = 5):
         super().__init__()
@@ -51,30 +50,28 @@ class CorruptTransform(BaseTransform):
         self.corruption_severity = corruption_severity
 
         if self.corruption_name not in get_corruption_names():
-            raise ValueError(f"腐蚀名称 {self.corruption_name} 无效。\n请从以下选项中选择: {get_corruption_names()}")
+            raise ValueError(f"Unknown corruption {self.corruption_name}. Choose from {get_corruption_names()}.")
 
     def transform(self, results: dict) -> dict:
         """
         Args:
-            results (dict): 输入数据字典。
+            results (dict): Sample containing an image and its index.
         Returns:
-            dict: 腐蚀后的数据字典。
+            dict: Sample with the corrupted image.
 
-        注意：输入图像应为 numpy 数组（BGR 或 RGB）。
+        The input image must be a NumPy array in BGR or RGB order.
         """
         img = results['img']
         img_index = results['sample_idx']
 
-        # 保存当前随机数生成器状态
+        # Preserve the caller's NumPy random state.
         rng_state = np.random.get_state()
 
-        # 基于索引设置种子以确保可复现性
+        # Use the sample index to reproduce the corruption independently of loading order.
         np.random.seed(img_index)
 
-        # 对图像应用腐蚀
         results['img'] = corrupt(img, severity=self.corruption_severity, corruption_name=self.corruption_name)
 
-        # 恢复原始随机数生成器状态
         np.random.set_state(rng_state)
 
         return results
@@ -83,14 +80,14 @@ class CorruptTransform(BaseTransform):
 @TRANSFORMS.register_module()
 class ResizeAndPatchify(BaseTransform):
     """
-    ResizeAndPatchify 是一个变换类，用于调整图像及其对应分割图的大小，
-    然后从调整后的图像中提取 patches。
+    Resize the image and segmentation mask together,
+    then extract aligned patches.
 
-    属性:
-        resize (tuple): 调整图像和分割图大小的目标尺寸。
-        patch_size (tuple): 要提取的 patch 尺寸。
-        patch_stride (int): 提取 patch 的步长。
-        backend (str): 用于调整大小的后端（默认为 'cv2'）。
+    Args:
+        resize (tuple): Target image size.
+        patch_size (tuple): Patch width and height.
+        patch_stride (int): Pixel offset between adjacent patches.
+        backend (str): Resizing backend. Defaults to OpenCV.
     """
     def __init__(self, resize: tuple = (560, 448), patch_size: tuple = (224, 224), patch_stride: int = 112, backend='cv2'):
         super().__init__()
@@ -101,52 +98,49 @@ class ResizeAndPatchify(BaseTransform):
 
         if resize:
             num_patches = ((resize[0] - patch_size[0]) // patch_stride + 1) * ((resize[1] - patch_size[1]) // patch_stride + 1)
-            print(f"提取的 patch 数量将为: {num_patches}")
+            print(f"Number of patches per image: {num_patches}")
         else:
-            print("不进行 patch 提取。将使用图像的原始尺寸。")
+            print("Using the original image as a single patch.")
 
     def transform(self, results: dict) -> dict:
         """
         Args:
-            results (dict): 包含 'img' 和 'gt_seg_map' 键的输入数据字典。
+            results (dict): Sample containing 'img' and 'gt_seg_map'.
 
         Returns:
-            dict: 为 'img' 和 'gt_seg_map' 添加了 patches 的修改后数据字典。
+            dict: Resized sample with image patches, label patches and grid metadata.
 
-        注意：输入图像和分割图应为 numpy 数组。
+        Both the image and segmentation mask must be NumPy arrays.
         """
         img = results['img']
-        gt_seg_map = results['gt_seg_map']  # 真实分割图
+        gt_seg_map = results['gt_seg_map']  # Ground-truth mask
         h, w = img.shape[:2]
 
         if self.resize:
-            # 根据图像方向确定目标调整尺寸
+            # Match the target orientation to the source image.
             target_size = self.resize if w > h else self.resize[::-1]
 
-            # 调整图像和分割图的大小
             resized_img, w_scale, h_scale = mmcv.imresize(img,
                                                         target_size,
-                                                        interpolation='bilinear',  # 图像使用双线性插值
                                                         return_scale=True,
                                                         backend=self.backend)
 
             resized_seg_map = mmcv.imresize(gt_seg_map,
                                             target_size,
-                                            interpolation='nearest',  # 分割图使用最近邻插值
+                                            interpolation='nearest',  # Preserve discrete class IDs.
                                             backend=self.backend)
 
-            # 使用调整后的图像更新结果字典
             results['img'] = resized_img
             results['img_shape'] = resized_img.shape[:2]
             results['scale_factor'] = (w_scale, h_scale)
             results['gt_seg_map'] = resized_seg_map
 
-            # 计算每个维度的 patch 数量
+            # Compute the number of complete patches along each axis.
             target_h, target_w = resized_img.shape[:2]
             num_patches_y = (target_h - self.patch_size[1]) // self.patch_stride + 1
             num_patches_x = (target_w - self.patch_size[0]) // self.patch_stride + 1
 
-            # 定义图像和分割图的 patch 形状和步长
+            # The image and mask share a patch grid but have different channel layouts.
             img_shape = (num_patches_y, num_patches_x, self.patch_size[1], self.patch_size[0], resized_img.shape[2])
             seg_map_shape = (num_patches_y, num_patches_x, self.patch_size[1], self.patch_size[0])
 
@@ -165,15 +159,14 @@ class ResizeAndPatchify(BaseTransform):
                 resized_seg_map.strides[1],
             )
 
-            # 使用步长视图提取图像和分割图的 patches
+            # Extract aligned image and label patches with strided views.
             img_patches = np.lib.stride_tricks.as_strided(resized_img, shape=img_shape, strides=img_strides)
             img_patches = img_patches.reshape(-1, self.patch_size[1], self.patch_size[0], resized_img.shape[2])
 
             gt_seg_map_patches = np.lib.stride_tricks.as_strided(resized_seg_map, shape=seg_map_shape, strides=seg_map_strides)
             gt_seg_map_patches = gt_seg_map_patches.reshape(-1, self.patch_size[1], self.patch_size[0])
 
-            # 使用图像和分割图的 patches 更新结果
-            results['patches'] = img_patches.copy()  # 添加 copy() 确保内存连续
+            results['patches'] = img_patches.copy()  # Materialize contiguous patches.
             results['gt_seg_map_patches'] = gt_seg_map_patches.copy()
             results['num_patches'] = img_patches.shape[0]
             results['patch_shape'] = img_patches.shape[1:3]
@@ -194,13 +187,13 @@ class ResizeAndPatchify(BaseTransform):
 @TRANSFORMS.register_module()
 class ToTensorAndNormalize(BaseTransform):
     """
-    将数据（字典）转换为张量的方法。
+    Convert images, patches and segmentation labels to tensors.
 
-    执行以下操作：
-    1. 转换为张量并转置为 (C, H, W)
-    2. 将 BGR 转换为 RGB
-    3. 将像素值从 [0, 255] 缩放到 [0, 1]
-    4. 使用均值和标准差归一化图像
+    Use the same preprocessing for full images and patches.
+    1. Move the channel dimension before the spatial dimensions.
+    2. Convert BGR to RGB.
+    3. Keep intensities on the 0-255 scale used by the CLIP statistics.
+    4. Normalize each channel with the supplied mean and standard deviation.
     """
 
     def __init__(self, mean, std,
@@ -220,12 +213,11 @@ class ToTensorAndNormalize(BaseTransform):
             img = results['img']
             img = img.transpose(2, 0, 1)
             img = to_tensor(img).contiguous()
-            # 转换为 RGB
+            # Convert BGR to RGB.
             if img.shape[0] == 3:
                 img = img[[2, 1, 0], ...]
 
-            # === [删除除以 255.0] ===
-            # 保持 0-255 范围，与 CLIP_MEAN 和 CLIP_STD 相匹配
+            # The CLIP mean and standard deviation use the 0-255 scale.
             img = (img - self.mean) / self.std
             packed_results['img'] = img
 
@@ -233,12 +225,11 @@ class ToTensorAndNormalize(BaseTransform):
             patches = results['patches']
             patches = patches.transpose(0, 3, 1, 2)
             patches = to_tensor(patches).contiguous()
-            # 转换为 RGB
+            # Convert BGR to RGB for all patches.
             if patches.shape[1] == 3:
                 patches = patches[:, [2, 1, 0], ...]
 
-            # === [删除除以 255.0] ===
-            # 保持 0-255 范围，与 CLIP_MEAN 和 CLIP_STD 相匹配
+            # Broadcast channel statistics over the patch batch.
             patches = (patches - self.mean[None]) / self.std[None]
             packed_results['patches'] = patches
 
@@ -248,8 +239,7 @@ class ToTensorAndNormalize(BaseTransform):
                 gt_seg_map = to_tensor(gt_seg_map[None, ...].astype(np.int64)).contiguous()
                 packed_results['gt_seg_map'] = gt_seg_map
             else:
-                raise ValueError('请注意您的真实分割图，'
-                                '通常分割图是 2D 的，但得到了 '
+                raise ValueError('Expected a 2D segmentation mask, got shape '
                                 f'{gt_seg_map.shape}')
 
         if 'gt_seg_map_patches' in results:
@@ -257,7 +247,7 @@ class ToTensorAndNormalize(BaseTransform):
             gt_seg_map_patches = to_tensor(gt_seg_map_patches[:, None].astype(np.int64)).contiguous()
             packed_results['gt_seg_map_patches'] = gt_seg_map_patches
 
-        # 保存原始图像以供 SAM 使用
+        # Keep the full-resolution RGB image available to SAM.
         if 'original_img' in results:
             packed_results['original_img'] = results['original_img']
 

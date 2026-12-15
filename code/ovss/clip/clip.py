@@ -57,9 +57,9 @@ def _download(url: str, root: str):
         else:
             warnings.warn(f"{download_target} exists, but the SHA256 checksum does not match; re-downloading the file")
 
-    # 原始权重可能由多个项目共享，禁止通过软链接重写源文件。
+    # Never overwrite a shared checkpoint through a symbolic link.
     if os.path.islink(download_target):
-        raise RuntimeError(f'请检查 CLIP 权重链接及其校验值：{download_target}')
+        raise RuntimeError(f'Check the CLIP checkpoint symlink and its checksum: {download_target}')
 
     with urllib.request.urlopen(url) as source, open(download_target, "wb") as output:
         with tqdm(total=int(source.info().get("Content-Length")), ncols=80, unit='iB', unit_scale=True, unit_divisor=1024) as loop:
@@ -111,7 +111,7 @@ def load(name: str, device: Union[str, torch.device] = "cuda" if torch.cuda.is_a
         Whether to load the optimized JIT model or more hackable non-JIT model (default).
 
     download_root: str
-        模型权重目录，默认使用本项目的 weights 目录。
+        Checkpoint directory. Defaults to the project weights directory.
 
     Returns
     -------
@@ -122,7 +122,7 @@ def load(name: str, device: Union[str, torch.device] = "cuda" if torch.cuda.is_a
         A torchvision transform that converts a PIL image into a tensor that the returned model can take as its input
     """
     if name in _MODELS:
-        # 本地权重与 SAM 共用目录，换机器后无需修改源码。
+        # CLIP and SAM use the same project-relative weights directory.
         root = download_root or Path(__file__).resolve().parents[2] / 'weights'
         model_path = _download(_MODELS[name], root)
     elif os.path.isfile(name):
